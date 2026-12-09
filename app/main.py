@@ -1,4 +1,7 @@
 import logging
+import asyncio
+from collections import deque
+from time import monotonic
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import List
@@ -46,6 +49,20 @@ app = FastAPI(
 
 classifier = TicketClassifier()
 
+# Global per-worker quota, without authentication.
+_request_times = deque()
+_request_lock = asyncio.Lock()
+
+async def enforce_quota(cost: int = 1):
+    async with _request_lock:
+        now = monotonic()
+        while _request_times and now - _request_times[0] >= 60:
+            _request_times.popleft()
+        if len(_request_times) + cost > max(60, get_settings().max_tickets):
+            raise HTTPException(status_code=429, detail="Too many requests", headers={"Retry-After": "60"})
+        _request_times.extend([now] * cost)
+
+
 
 @app.get("/health", summary="Проверка работоспособности")
 async def health():
@@ -64,6 +81,7 @@ async def health():
     },
 )
 async def predict(ticket: TicketRequest):
+    await enforce_quota()
     try:
         return await classifier.classify(ticket.text)
     except LLMNotConfigured as exc:
@@ -102,6 +120,7 @@ async def analyze_tickets(limit: int | None = Query(default=None, ge=1)):
     if not texts:
         raise HTTPException(status_code=400, detail="В наборе нет обращений")
 
+    await enforce_quota(len(texts))
     try:
         return await analytics.analyze(texts, classifier)
     except LLMError as exc:
