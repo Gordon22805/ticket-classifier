@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import List
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 
 from app import analytics
@@ -67,13 +67,13 @@ async def predict(ticket: TicketRequest):
     try:
         return await classifier.classify(ticket.text)
     except LLMNotConfigured as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise HTTPException(status_code=503, detail="LLM service unavailable or returned an invalid response") from exc
     except LLMTimeout as exc:
-        raise HTTPException(status_code=504, detail=str(exc)) from exc
+        raise HTTPException(status_code=504, detail="LLM service unavailable or returned an invalid response") from exc
     except LLMBadResponse as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(status_code=502, detail="LLM service unavailable or returned an invalid response") from exc
     except LLMError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(status_code=502, detail="LLM service unavailable or returned an invalid response") from exc
 
 
 @app.post(
@@ -84,7 +84,7 @@ async def predict(ticket: TicketRequest):
         "и возвращает распределения. Каждый тикет отправляется в LLM один раз."
     ),
 )
-async def analyze_tickets(limit: int | None = None):
+async def analyze_tickets(limit: int | None = Query(default=None, ge=1)):
     settings = get_settings()
     if not classifier.llm.is_configured():
         raise HTTPException(
@@ -105,7 +105,7 @@ async def analyze_tickets(limit: int | None = None):
     try:
         return await analytics.analyze(texts, classifier)
     except LLMError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(status_code=502, detail="LLM service unavailable or returned an invalid response") from exc
 
 
 @app.exception_handler(Exception)
