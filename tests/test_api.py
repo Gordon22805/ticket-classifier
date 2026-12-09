@@ -90,3 +90,18 @@ def test_analyze_without_configuration_is_503(client, monkeypatch):
     monkeypatch.setattr(classifier.llm, "is_configured", lambda: False)
 
     assert client.post("/analyze").status_code == 503
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_invalid_analysis_limit(client, limit):
+    assert client.post("/analyze", params={"limit": limit}).status_code == 422
+
+
+def test_upstream_error_does_not_leak_details(client, monkeypatch):
+    async def fake(text):
+        raise LLMBadResponse("internal diagnostic")
+
+    monkeypatch.setattr(classifier.llm, "classify", fake)
+    response = client.post("/predict", json={"text": "test ticket"})
+    assert response.status_code == 502
+    assert "internal diagnostic" not in response.text
