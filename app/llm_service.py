@@ -106,7 +106,10 @@ class LLMService:
     def _extract_content(response: httpx.Response) -> str:
         try:
             data = response.json()
-            return data["choices"][0]["message"]["content"]
+            content = data["choices"][0]["message"]["content"]
+            if not isinstance(content, str):
+                raise TypeError("Expected text content")
+            return content
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LLMBadResponse("OpenRouter вернул неожиданную структуру ответа") from exc
 
